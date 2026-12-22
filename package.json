@@ -1,0 +1,16 @@
+{
+  "name": "nabd-effect",
+  "version": "3.0.0",
+  "description": "Audio to ECG pulse effect video generator for editing",
+  "main": "main.js",
+  "author": "NabdEffect contributors",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "pack-win": "electron-packager . NabdEffect --platform=win32 --arch=x64 --out=dist --overwrite --asar --extra-resource=bin/ffmpeg.exe --extra-resource=bin/FFMPEG-LICENSE.txt --ignore=\"^/(dist|bin)\" --win32metadata.ProductName=\"NabdEffect\" --win32metadata.FileDescription=\"Audio pulse effect generator\""
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "^33.2.1"
+  }
+}
