@@ -47,6 +47,15 @@ input[type=range]{width:100%;accent-color:#2fbf7f}
 kbd{background:#26332c;border:1px solid #3c5146;border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:11px}
 #overlay{position:fixed;inset:0;background:rgba(4,20,12,.88);display:none;place-items:center;z-index:50;font:800 30px K,sans-serif;color:#B6F5D6;border:3px dashed #36D98F}
 .sec{border-top:1px solid #1f2a24;margin-top:16px;padding-top:2px}
+.sp-card{border:1px solid #2a3830;border-radius:10px;padding:10px;margin:8px 0;background:#0c110e}
+.sp-head{display:flex;gap:8px;align-items:center}
+.sp-head img{width:44px;height:44px;object-fit:contain;background:repeating-conic-gradient(#1c2620 0 25%,#141c17 0 50%) 0 0/12px 12px;border-radius:6px;flex:none}
+.sp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
+.sp-card label{margin:8px 0 4px;font-size:12px}
+.sp-card select{padding:7px 8px;font-size:13px}
+.sp-del{background:#3a1d1d;color:#ffb4ab;border:0;border-radius:7px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12px;flex:none}
+canvas{cursor:grab}
+
 </style>
 </head>
 <body>
@@ -86,6 +95,12 @@ kbd{background:#26332c;border:1px solid #3c5146;border-bottom-width:2px;border-r
 <div class="tg"><input type="checkbox" id="showText" checked><label for="showText" style="margin:0">النصوص</label></div>
 <div class="tg"><input type="checkbox" id="showLogo" checked><label for="showLogo" style="margin:0">العلامة</label></div>
 <div class="tg"><input type="checkbox" id="green"><label for="green" style="margin:0">خلفية خضراء للمونتاج (كروما)</label></div>
+
+
+<div class="sec"><label>شعارات الرعاة (اختياري)</label>
+<label class="file" id="spdrop">أضف شعار راعٍ أو أكثر<br><small>(PNG بخلفية شفافة أفضل، أو JPG / SVG)</small><input id="spfile" type="file" accept="image/png,image/jpeg,image/svg+xml,.svg" multiple></label>
+<p class="hint" style="margin:6px 0 0">لكل شعار تحكم كامل بالمكان والحجم والشفافية وتوقيت الظهور، ويمكن سحبه مباشرة في المعاينة. الشعارات تبقى على جهازك ولا تُرفع لأي مكان.</p>
+<div id="sponsors"></div></div>
 
 <button class="btn play" id="play" disabled>▶ تشغيل</button>
 <button class="btn rec" id="rec" disabled>⏺ تصدير فيديو مع الصوت</button>
@@ -155,6 +170,134 @@ function resize() {
 }
 resize();
 
+
+/* ---------- شعارات الرعاة (اختيارية) ----------
+   الصورة تُقرأ مرة واحدة وتُحفظ في الذاكرة، وكل إطار يرسم نسخة
+   مصغّرة مخزّنة منها فقط، فلا إثقال على المعالج أو الذاكرة. */
+let sponsors = [], sponsorRects = [], exportClock = null, spSeq = 0;
+const SP_POS = [['bl','أسفل يسار'],['br','أسفل يمين'],['tl','أعلى يسار'],['tr','أعلى يمين'],['tc','أعلى الوسط'],['bc','أسفل الوسط'],['custom','مكان حر (اسحب في المعاينة)']];
+const SP_TIME = [['all','طول المقطع'],['start','البداية فقط'],['end','النهاية فقط'],['both','البداية والنهاية']];
+function spDefaults(o){ return Object.assign({id:++spSeq,name:'شعار راعٍ',enabled:true,pos:'bl',size:16,opacity:100,timing:'all',dur:3,x:14,y:86},o||{}); }
+function serializeSponsors(){ return sponsors.map(sp=>({name:sp.name,enabled:sp.enabled,pos:sp.pos,size:sp.size,opacity:sp.opacity,timing:sp.timing,dur:sp.dur,x:sp.x,y:sp.y,dataUrl:sp.dataUrl||null})); }
+function saveSponsors(){ try{ localStorage.setItem('nabd-effect-sponsors', JSON.stringify(serializeSponsors())); }
+  catch(e){ try{ localStorage.setItem('nabd-effect-sponsors', JSON.stringify(serializeSponsors().map(s=>({...s,dataUrl:null})))); }catch(_){}
+    $('status').textContent='شعارات الرعاة أكبر من مساحة الحفظ المحلي، ستبقى لهذه الجلسة فقط.'; } }
+function addSponsorData(dataUrl, name, opts){
+  return new Promise(resolve=>{ const img=new Image();
+    img.onload=()=>{ const sp=spDefaults(Object.assign({name:name||'شعار راعٍ',dataUrl},opts||{})); sp.img=img; sponsors.push(sp); renderSponsors(); saveSponsors(); resolve(sp); };
+    img.onerror=()=>resolve(null); img.src=dataUrl; }); }
+function restoreSponsors(){ try{ const arr=JSON.parse(localStorage.getItem('nabd-effect-sponsors')||'[]');
+  if(Array.isArray(arr)) arr.filter(s=>s&&s.dataUrl).slice(0,6).forEach(s=>addSponsorData(s.dataUrl,s.name,s)); }catch(e){} }
+function renderSponsors(){
+  const box=$('sponsors'); if(!box) return;
+  box.innerHTML=sponsors.map(sp=>`
+  <div class="sp-card" data-id="${sp.id}">
+    <div class="sp-head"><img src="${sp.dataUrl}" alt="">
+      <span class="sp-name">${sp.name.replace(/[<>&"]/g,'')}</span>
+      <span class="tg" style="margin:0"><input type="checkbox" data-k="enabled" ${sp.enabled?'checked':''}><label style="margin:0">إظهار</label></span>
+      <button class="sp-del" data-k="del" type="button">حذف</button></div>
+    <label>المكان</label>
+    <select data-k="pos">${SP_POS.map(([v,n])=>`<option value="${v}" ${sp.pos===v?'selected':''}>${n}</option>`).join('')}</select>
+    <div class="row">
+      <div><label>أفقي ٪</label><input type="range" data-k="x" min="0" max="100" value="${sp.x}"></div>
+      <div><label>عمودي ٪</label><input type="range" data-k="y" min="0" max="100" value="${sp.y}"></div>
+    </div>
+    <label>الحجم <span data-v="size">${sp.size}٪</span> من عرض الإطار</label>
+    <input type="range" data-k="size" min="4" max="45" value="${sp.size}">
+    <label>الشفافية <span data-v="opacity">${sp.opacity}٪</span></label>
+    <input type="range" data-k="opacity" min="5" max="100" value="${sp.opacity}">
+    <label>توقيت الظهور</label>
+    <select data-k="timing">${SP_TIME.map(([v,n])=>`<option value="${v}" ${sp.timing===v?'selected':''}>${n}</option>`).join('')}</select>
+    <label>مدة الظهور في البداية/النهاية (ثوانٍ)</label>
+    <input type="number" data-k="dur" min="0.5" max="60" step="0.5" value="${sp.dur}">
+  </div>`).join('');
+}
+$('spfile').addEventListener('change', async e=>{
+  for(const f of [...e.target.files]){
+    if(sponsors.length>=6){ $('status').textContent='الحد الأقصى ٦ شعارات رعاة.'; break; }
+    if(!/^image\/(png|jpeg|svg\+xml)$/.test(f.type) && !/\.svg$/i.test(f.name)){ $('status').textContent='صيغة غير مدعومة: '+f.name; continue; }
+    if(f.size>8*1024*1024){ $('status').textContent='الشعار أكبر من ٨ ميجا: '+f.name; continue; }
+    const dataUrl=await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(f); });
+    const sp=await addSponsorData(dataUrl,f.name);
+    $('status').textContent=sp?('أُضيف شعار الراعي: '+f.name):('تعذّرت قراءة الشعار: '+f.name);
+  }
+  e.target.value='';
+});
+$('sponsors').addEventListener('input', e=>{
+  const card=e.target.closest('.sp-card'); if(!card) return;
+  const sp=sponsors.find(s=>s.id===+card.dataset.id); if(!sp) return;
+  const k=e.target.dataset.k; if(!k) return;
+  if(k==='enabled') sp.enabled=e.target.checked;
+  else if(k==='pos'||k==='timing') sp[k]=e.target.value;
+  else sp[k]=Math.max(0,+e.target.value||0);
+  const v=card.querySelector(`[data-v="${k}"]`); if(v) v.textContent=sp[k]+'٪';
+  saveSponsors();
+});
+$('sponsors').addEventListener('click', e=>{
+  if(e.target.dataset.k!=='del') return;
+  const card=e.target.closest('.sp-card');
+  sponsors=sponsors.filter(s=>s.id!==+card.dataset.id);
+  renderSponsors(); saveSponsors();
+});
+/* سحب حر للشعار في المعاينة */
+let spDrag=null;
+cv.addEventListener('pointerdown', e=>{
+  const r=cv.getBoundingClientRect(), px=(e.clientX-r.left)/r.width, py=(e.clientY-r.top)/r.height;
+  const hit=[...sponsorRects].reverse().find(q=>px>=q.x&&px<=q.x+q.w&&py>=q.y&&py<=q.y+q.h);
+  if(hit){ spDrag=sponsors.find(s=>s.id===hit.id); if(spDrag){ spDrag.pos='custom'; cv.setPointerCapture(e.pointerId); } }
+});
+cv.addEventListener('pointermove', e=>{
+  if(!spDrag) return;
+  const r=cv.getBoundingClientRect();
+  spDrag.x=Math.round(Math.min(100,Math.max(0,(e.clientX-r.left)/r.width*100)));
+  spDrag.y=Math.round(Math.min(100,Math.max(0,(e.clientY-r.top)/r.height*100)));
+  const card=document.querySelector(`.sp-card[data-id="${spDrag.id}"]`);
+  if(card){ card.querySelector('[data-k="pos"]').value='custom'; card.querySelector('[data-k="x"]').value=spDrag.x; card.querySelector('[data-k="y"]').value=spDrag.y; }
+});
+cv.addEventListener('pointerup', ()=>{ if(spDrag){ saveSponsors(); spDrag=null; } });
+function sponsorAlpha(sp,t){
+  if(sp.timing==='all') return 1;
+  let rel,dur;
+  if(exportClock){ rel=t-exportClock.start; dur=exportClock.dur; }
+  else if(currentFile && isFinite(aud.duration) && aud.duration>0){
+    const cs=parseFloat($('clipStart').value)||0, ce=parseFloat($('clipEnd').value);
+    rel=aud.currentTime-cs; dur=((isFinite(ce)&&ce>cs)?ce:aud.duration)-cs;
+  } else return 1; /* معاينة بدون صوت: إظهار للمكان */
+  const d=Math.max(.1,+sp.dur||3), fade=.4; let a=0;
+  if(sp.timing==='start'||sp.timing==='both') if(rel>=0&&rel<d) a=Math.max(a,Math.min(1,(d-rel)/fade));
+  if(sp.timing==='end'||sp.timing==='both'){ const rem=dur-rel; if(rem>=0&&rem<d) a=Math.max(a,Math.min(1,(d-rem)/fade)); }
+  return a;
+}
+function drawSponsors(W,H,s,t){
+  sponsorRects=[];
+  const m=44*s;
+  for(const sp of sponsors){
+    if(!sp.enabled||!sp.img||!sp.img.complete) continue;
+    const a=sponsorAlpha(sp,t)*(sp.opacity/100); if(a<=0) continue;
+    const nw=sp.img.naturalWidth||400, nh=sp.img.naturalHeight||200;
+    let w=W*(sp.size/100), h=w*nh/nw;
+    if(h>H*.5){ h=H*.5; w=h*nw/nh; }
+    let x,y;
+    switch(sp.pos){
+      case 'tl': x=m; y=m; break;
+      case 'tr': x=W-w-m; y=m; break;
+      case 'br': x=W-w-m; y=H-h-m; break;
+      case 'tc': x=(W-w)/2; y=m; break;
+      case 'bc': x=(W-w)/2; y=H-h-m; break;
+      case 'custom': x=W*sp.x/100-w/2; y=H*sp.y/100-h/2; break;
+      default: x=m; y=H-h-m;
+    }
+    x=Math.min(Math.max(0,x),W-w); y=Math.min(Math.max(0,y),H-h);
+    const key=Math.round(w)+'x'+Math.round(h);
+    if(!sp._c||sp._key!==key){ sp._key=key; sp._c=document.createElement('canvas'); sp._c.width=Math.max(1,Math.round(w)); sp._c.height=Math.max(1,Math.round(h));
+      sp._c.getContext('2d').drawImage(sp.img,0,0,sp._c.width,sp._c.height); }
+    ctx.globalAlpha=a; ctx.drawImage(sp._c,x,y,w,h); ctx.globalAlpha=1;
+    sponsorRects.push({id:sp.id,x:x/W,y:y/H,w:w/W,h:h/H});
+  }
+}
+window.__addSponsor=(dataUrl,name,opts)=>addSponsorData(dataUrl,name,opts).then(sp=>!!sp);
+window.__clearSponsors=()=>{ sponsors=[]; renderSponsors(); saveSponsors(); };
+
 /* ---------- الصوت ---------- */
 let ac, an, srcNode, dest, buf, sens = 1;
 function setupAudio() {
@@ -192,7 +335,7 @@ function loadSettings(){ try{ const o=JSON.parse(localStorage.getItem('nabd-effe
   if(o.sens){ $('sens').value=o.sens; sens=o.sens/100; $('sensv').textContent=o.sens+'٪'; }
   if(QMBPS[o.quality]){ quality=o.quality; document.querySelectorAll('#qualities button').forEach(c=>c.setAttribute('aria-pressed',c.dataset.q===quality)); }
   if(o.fps===30||o.fps===60||o.fps===120){ fps=o.fps; document.querySelectorAll('#fpsseg button').forEach(c=>c.setAttribute('aria-pressed',+c.dataset.f===fps)); } }catch(e){} }
-loadSettings(); syncState(); updateQHint(); resize();
+loadSettings(); syncState(); updateQHint(); resize(); restoreSponsors();
 document.addEventListener('input', () => { syncState(); saveSettings(); }); document.addEventListener('change', () => { syncState(); saveSettings(); });
 $('themes').addEventListener('click', saveSettings); $('sizes').addEventListener('click', saveSettings);
 /* اختصارات لوحة المفاتيح */
@@ -307,6 +450,7 @@ function draw(t, lv) {
   ctx.globalAlpha=1;   ctx.lineWidth=6*s;  const [hx,hy]=path(); ctx.stroke();
   ctx.fillStyle=T2.a; ctx.beginPath(); ctx.arc(hx,hy,(9+level*6)*s,0,Math.PI*2); ctx.fill();
   ctx.drawImage(fgCv,0,0);
+  drawSponsors(W,H,s,t);
 }
 
 let t0 = performance.now(), lastDraw = 0;
@@ -323,13 +467,13 @@ document.fonts.ready.then(() => requestAnimationFrame(loop));
 /* للتصدير الآلي */
 window.__frame = (t, lv) => draw(t, lv);
 window.__set = (o) => { if (o.theme) theme = o.theme; if (o.size) { size = o.size; resize(); } if (o.quality) { quality = String(o.quality); document.querySelectorAll('#qualities button').forEach(c=>c.setAttribute('aria-pressed',c.dataset.q===quality)); } if (o.fps) { fps = o.fps; document.querySelectorAll('#fpsseg button').forEach(c=>c.setAttribute('aria-pressed',+c.dataset.f===fps)); } if ('t2' in o) $('t2').value = o.t2; for (const k of ['ep','ti','gu']) if (k in o) $(k).value = o[k]; if ('green' in o) $('green').checked = o.green; if ('text' in o) $('showText').checked = o.text; syncState(); updateQHint(); };
-window.__state = () => ({theme,size,quality,fps,canvas:cv.width+'x'+cv.height,exporting});
+window.__state = () => ({theme,size,quality,fps,canvas:cv.width+'x'+cv.height,exporting,sponsors:sponsors.length});
 
 /* ---------- صورة الغلاف ---------- */
 function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 $('snap').addEventListener('click', () => {
   const [ew,eh]=exportDims(), pw=cv.width, ph=cv.height;
-  setCanvas(ew,eh); draw(lastT,lastLv);
+  setCanvas(ew,eh); exportClock={start:0,dur:0}; draw(0,lastLv); exportClock=null;
   cv.toBlob(b => { save(b, `nabd-cover-${theme}-${size.replace(':','x')}-${quality}p.png`); setCanvas(pw,ph); }, 'image/png');
 });
 
@@ -361,7 +505,7 @@ async function exportOffline(startAt, endAt) {
     `nabd-${theme}-${size.replace(':','x')}-${quality}p-${fps}fps.mp4`,
     { fps, crf: CRF[quality], audioKbps: +quality >= 1440 ? 256 : 192, preset: 'veryfast', start: startAt, duration: dur, audioExt: ext });
   if (!started.ok) { $('status').textContent = started.canceled ? 'أُلغي الحفظ.' : 'تعذّر بدء التصدير: ' + (started.error || ''); return; }
-  offlineActive = true; offlineCancel = false; exporting = true;
+  offlineActive = true; offlineCancel = false; exporting = true; exportClock = {start:startAt, dur};
   const [ew, eh] = exportDims(); setCanvas(ew, eh);
   hist.fill(0); level = 0; beatPh = 0; histAcc = 0; lastT = startAt - 1 / fps;
   $('rec').textContent = '⏹ إيقاف التصدير';
@@ -392,7 +536,7 @@ async function exportOffline(startAt, endAt) {
     try { await window.nabd.cancelOffline(started.id); } catch (_) {}
     $('status').textContent = 'تعذّر التصدير: ' + e.message;
   } finally {
-    offlineActive = false; exporting = false; resize();
+    offlineActive = false; exporting = false; exportClock = null; resize();
     $('rec').textContent = '⏺ تصدير فيديو مع الصوت';
     setTimeout(() => { $('progwrap').style.display = 'none'; $('prog').style.width = '0'; }, 2500);
   }
@@ -420,7 +564,7 @@ $('rec').addEventListener('click', async () => {
   const aKbps = +quality >= 1440 ? 256 : 192;
   const parts = []; rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.round(vMbps*1e6), audioBitsPerSecond: aKbps*1000 });
   rec.ondataavailable = e => e.data.size && parts.push(e.data);
-  rec.onstop = async () => { const blob = new Blob(parts, { type }); exporting = false; resize();
+  rec.onstop = async () => { const blob = new Blob(parts, { type }); exporting = false; exportClock = null; resize();
     if (window.nabd && window.nabd.saveVideo) {
       $('status').textContent = 'يحوّل الفيديو إلى MP4 (H.264) للمونتاج…';
       const CRF = {'720':18,'1080':16,'1440':15,'2160':14};
@@ -437,7 +581,7 @@ $('rec').addEventListener('click', async () => {
   const cs = parseFloat($('clipStart').value), ce = parseFloat($('clipEnd').value);
   const startAt = isFinite(cs) ? cs : (aud.ended ? 0 : aud.currentTime);
   const endAt = (isFinite(ce) && ce > startAt) ? ce : (aud.duration || 0); window.__exportDur = Math.max(0, endAt - startAt);
-  aud.currentTime = startAt; rec.start(1000); await aud.play();
+  aud.currentTime = startAt; exportClock = {start:startAt, dur:Math.max(0,endAt-startAt)}; rec.start(1000); await aud.play();
   $('rec').textContent = '⏹ إيقاف التصدير'; $('status').textContent = 'يسجّل… يوقف عند نهاية المقطع أو الصوت، أو اضغط إيقاف.';
   $('progwrap').style.display='block';
   const tStart = performance.now();

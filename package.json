@@ -1,6 +1,6 @@
 {
   "name": "nabd-effect",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "Audio to ECG pulse effect video generator for editing",
   "main": "main.js",
   "author": "NabdEffect contributors",
